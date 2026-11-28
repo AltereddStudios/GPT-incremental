@@ -1,9 +1,12 @@
 
-import os
+import base64
 import json
+import math
 import time
 import threading
+import zlib
 
+from prompt_toolkit import PromptSession
 from prompt_toolkit.application import Application
 from prompt_toolkit.layout import Layout, HSplit, Window
 from prompt_toolkit.layout.controls import FormattedTextControl
@@ -25,13 +28,11 @@ processing_power_level = 1
 
 cost_multiplier = 1.3
 
-ai_name = "My AI"
+ai_name = " "
 
 running = True
 money_lock = threading.Lock()
-save_lock = threading.Lock()
 
-current_screen = "main"
 message = ""
 
 
@@ -79,6 +80,7 @@ def purchase_upgrade(upgrade_type):
                 money -= cost
                 processing_power += 1
                 processing_power_level += 1
+
                 processing_power_cost = round(
                     processing_power_cost * cost_multiplier
                 )
@@ -95,6 +97,7 @@ def purchase_upgrade(upgrade_type):
                 money -= cost
                 daily_users += 1
                 daily_users_level += 1
+
                 daily_users_cost = round(
                     daily_users_cost * cost_multiplier
                 )
@@ -122,73 +125,90 @@ def get_save_data():
         }
 
 
-def save_game():
-    save_path = "save.json"
-    temp_path = "save.json.tmp"
+def generate_save_code():
+    save = get_save_data()
 
+    save_json = json.dumps(save).encode("utf-8")
+    compressed = zlib.compress(save_json)
+
+    return base64.urlsafe_b64encode(compressed).decode("ascii").rstrip("=")
+
+
+def load_save_code(save_code):
+    global ai_name, money, daily_users, processing_power, daily_users_level, daily_users_cost, processing_power_level, processing_power_cost, message
+ 
     try:
-        with save_lock:
-            save = get_save_data()
+        if not isinstance(save_code, str) or len(save_code) > 4096:
+            raise ValueError("Invalid save code")
 
-            with open(temp_path, "w", encoding="utf-8") as file:
-                json.dump(save, file, indent=4)
+        padding = "=" * (-len(save_code) % 4)
 
-            os.replace(temp_path, save_path)
+        decoded = base64.b64decode(
+            save_code + padding,
+            altchars=b"-_",
+            validate=True
+        )
 
-        return True
+        decompressed = zlib.decompress(decoded)
+        save = json.loads(decompressed)
 
-    except (OSError, TypeError, ValueError):
-        return False
+        required_keys = [
+            "ai_name",
+            "money",
+            "daily_users",
+            "processing_power",
+            "daily_users_level",
+            "processing_power_level",
+            "daily_users_cost",
+            "processing_power_cost"
+        ]
 
-def load_game():
-    global ai_name
-    global money
-    global daily_users
-    global processing_power
-    global daily_users_level
-    global processing_power_level
-    global daily_users_cost
-    global processing_power_cost
-    global message
+        if not isinstance(save, dict):
+            raise ValueError("Invalid save data")
 
-    try:
-        with save_lock:
-            with open("save.json", "r", encoding="utf-8") as file:
-                save = json.load(file)
+        if not all(key in save for key in required_keys):
+            raise ValueError("Missing save data")
 
-            with money_lock:
-                ai_name = save["ai_name"]
-                money = save["money"]
-                daily_users = save["daily_users"]
-                processing_power = save["processing_power"]
-                daily_users_level = save["daily_users_level"]
-                processing_power_level = save["processing_power_level"]
-                daily_users_cost = save["daily_users_cost"]
-                processing_power_cost = save["processing_power_cost"]
+        if not isinstance(save["ai_name"], str):
+            raise ValueError("Invalid AI name")
+
+        numeric_keys = required_keys[1:]
+
+        for key in numeric_keys:
+            if isinstance(save[key], bool) or not isinstance(save[key], (int, float)):
+                raise ValueError("Invalid number")
+
+            if not math.isfinite(save[key]):
+                raise ValueError("Invalid number")
+
+            if save[key] < 0:
+                raise ValueError("Negative number")
+
+        with money_lock:
+            ai_name = save["ai_name"][:20]
+            money = float(save["money"])
+            daily_users = int(save["daily_users"])
+            processing_power = int(save["processing_power"])
+            daily_users_level = int(save["daily_users_level"])
+            processing_power_level = int(save["processing_power_level"])
+            daily_users_cost = int(save["daily_users_cost"])
+            processing_power_cost = int(save["processing_power_cost"])
 
         message = "Save loaded successfully!"
+        app.invalidate()
         return True
 
-    except FileNotFoundError:
-        message = "No save found!"
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        zlib.error,
+        json.JSONDecodeError,
+        base64.binascii.Error
+    ):
+        message = "Invalid save code!"
+        app.invalidate()
         return False
-
-    except (json.JSONDecodeError, KeyError,TypeError, ValueError, OSError):
-        message = "Save file is invalid or could not be read!"
-        return False
-
-def autosave():
-    global message
-
-    while running:
-        time.sleep(10)
-
-        if not running:
-            break
-
-        if not save_game():
-            message = "Autosave failed!"
-            app.invalidate()
 
 
 # Interface
@@ -205,118 +225,53 @@ def get_display():
             0.25 * (daily_users ** 0.75) * (processing_power ** 0.85)
         )
 
-    if current_screen == "main":
+    return FormattedText([
+        ("", "================================\n"),
+        ("", "         GPT-INCREMENTAL\n"),
+        ("", f"         {ai_name}\n"),
+        ("", "================================\n\n"),
 
-        return FormattedText([
-            ("", "================================\n"),
-            ("", "       GPT-INCREMENTAL\n"),
-            ("", f"       {ai_name}\n"),
-            ("", "================================\n\n"),
+        ("fg:green", f"Money: ${current_money:.2f}\n"),
+        ("", f"Income: ${current_income:.2f}/second\n\n"),
 
-            ("fg:green bold", f"Money: ${current_money:.2f}\n"),
-            ("", f"Income:  ${current_income:.2f}/second\n\n"),
+        ("", f"Daily users: {current_users}\n"),
+        ("", f"Processing power: {current_power}\n\n"),
 
-            ("", f"Daily users: {current_users}\n"),
-            ("", f"Processing power: {current_power}\n\n"),
+        ("", "================================\n"),
+        ("", "            UPGRADES\n\n"),
 
-            ("bold", "MENU\n"),
-            ("", "1. Upgrades\n"),
-            ("", "2. Load save\n"),
-            ("", "5. Save and exit\n\n"),
+        ("", f"1. Better datacenters - ${current_power_cost}\n"),
+        ("", "   Increases processing power\n\n"),
 
-            ("fg:cyan", "Select an option: "),
-            ("", message),
-        ])
+        ("", f"2. Better advertising - ${current_users_cost}\n"),
+        ("", "   Increases daily users\n\n"),
 
-    elif current_screen == "upgrades":
+        ("", "================================\n\n"),
 
-        return FormattedText([
-            ("", "================================\n"),
-            ("", "          UPGRADES\n"),
-            ("", "================================\n\n"),
-
-            ("fg:green bold", f"Money: ${current_money:.2f}\n"),
-            ("", f"Income: ${current_income:.2f}/second\n\n"),
-
-            ("", f"Daily users: {current_users}\n"),
-            ("", f"Processing power: {current_power}\n\n"),
+        ("fg:cyan", "Select an upgrade: "),
+        ("", message),
+    ])
 
 
-            ("", f"1. Better datacenters - ${current_power_cost}\n"),
-            ("", "   Increases processing power\n\n"),
-
-            ("", f"2. Better advertising - ${current_users_cost}\n"),
-            ("", "   Increases daily users\n\n"),
-
-            ("", "3. Return to main menu\n\n"),
-
-            ("fg:cyan", "Select an upgrade: "),
-            ("", message),
-        ])
-
-
-# Input handling
+# inputs
 bindings = KeyBindings()
 
 
 @bindings.add("1")
 def option_one(event):
-    global current_screen, message
+    global message
 
     message = ""
-
-    if current_screen == "main":
-        current_screen = "upgrades"
-    else:
-        purchase_upgrade("processing")
-
-    event.app.invalidate()
+    purchase_upgrade("processing")
 
 
 @bindings.add("2")
 def option_two(event):
-    global current_screen, message
+    global message
 
-    if current_screen == "main":
-        load_game()
-    else:
-        message = ""
-        purchase_upgrade("users")
-
-    event.app.invalidate()
-
-@bindings.add("3")
-def option_three(event):
-    global current_screen, message
-
-    if current_screen == "upgrades":
-        current_screen = "main"
-        message = ""
-
-    event.app.invalidate()
-
-
-@bindings.add("5")
-def option_five(event):
-    global current_screen, message
-
-    if current_screen == "main":
-        event.app.exit()
-
-    event.app.invalidate()
-
-
-@bindings.add("escape")
-def go_back(event):
-    global current_screen, message
-
-    current_screen = "main"
     message = ""
+    purchase_upgrade("users")
 
-    event.app.invalidate()
-
-
-# Application
 control = FormattedTextControl(get_display)
 
 layout = Layout(
@@ -337,19 +292,36 @@ app = Application(
     refresh_interval=0.1,
 )
 
+def startup(wait):
+    global ai_name, message
 
-# Starting the game
-if not load_game():
-    ai_name = input(
-        "Welcome to GPT-Incremental! Enter your AI's name: "
-    )[:20]
+    session = PromptSession()
 
+    ai_name = session.prompt("Enter a name (max 20 chars) for your AI: ").strip()[:20]
+
+    if not ai_name:
+        ai_name = "my ai"
+
+    tutorial_choice = session.prompt("Would you like to see the tutorial (default is y) [y/n]: ").strip().lower()
+
+    if tutorial_choice != "n":
+        print("\nWelcome to GPT-Incremental!")
+        time.sleep(wait/2)
+        print("Your goal is to build the best AI")
+        time.sleep(wait)
+        print("\nYou earn money over time based on the amount of daily users and your processing power your AI has")
+        time.sleep(wait)
+        print("Use your money to purchase upgrades")
+        time.sleep(wait/2)
+        input("Thats all! Good luck and make sure to have fun!")
+        time.sleep(wait*1.5)
+
+
+# Game start
+startup()
 
 money_thread = threading.Thread(target=money_update, daemon=True)
 money_thread.start()
-
-autosave_thread = threading.Thread(target=autosave, daemon = True)
-autosave_thread.start()
 
 try:
     app.run()
@@ -357,9 +329,3 @@ try:
 finally:
     running = False
     money_thread.join()
-    autosave_thread.join()
-
-if save_game():
-    print("\nGame saved successfully!")
-else:
-    print("\nCould not save game!")
