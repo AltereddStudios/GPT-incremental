@@ -1,6 +1,9 @@
 ### Preface
 GPT-incremental is my first project, built to combine several areas of python programming in order to produce an enjoyable experience. Originally, the game was designed to be a simple progam ran in CLI.
 
+## Screenshots
+![Gameplay screenshot](images/game-screenshot.png)
+
 ## About GPT-incremental
 A terminal-style incremental game where you build and upgrade your own AI. Themed in catppuccin mocha.
 
@@ -32,9 +35,6 @@ uvicorn api.index:app --reload
 ```
 
 4. Open the game by navigating to: http://localhost:8000
-
-## Screenshots
-(placeholder)
 
 ## Save system
 The game's save system revolves around save codes.
