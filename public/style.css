@@ -17,6 +17,8 @@ body {
     background-color: #1e1e2e;
 }
 
+/* Terminal */
+
 #terminal-container {
     position: fixed;
     inset: 0;
@@ -89,6 +91,8 @@ body {
     font-size: 16px;
 }
 
+/* Save panel */
+
 #save-panel {
     position: fixed;
     bottom: 20px;
@@ -98,12 +102,12 @@ body {
     color: #cdd6f4;
     font-family: monospace;
     z-index: 999;
-    border-radius: 0px;
+    border-radius: 0;
     overflow: hidden;
 }
 
 #save-panel-header {
-    padding:12px;
+    padding: 12px;
     display: flex;
     justify-content: space-between;
     cursor: pointer;
@@ -127,7 +131,22 @@ body {
 #save-panel.collapsed #save-panel-arrow {
     transform: rotate(180deg);
 }
-.save-section{
+
+/* Save status */
+
+#save-status {
+    padding: 8px;
+    margin-bottom: 12px;
+    background: #45475a;
+    color: #a6e3a1;
+    font-size: 12px;
+    min-height: 30px;
+    overflow-wrap: anywhere;
+}
+
+/* Save sections */
+
+.save-section {
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -136,4 +155,53 @@ body {
 
 .save-section:last-child {
     margin-bottom: 0;
+}
+
+/* Save code */
+
+#save-code {
+    padding: 8px;
+    background: #1e1e2e;
+    color: #cdd6f4;
+    font-size: 11px;
+    max-height: 80px;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    scrollbar-width: thin;
+}
+
+/* Inputs */
+
+#load-save-input {
+    width: 100%;
+    padding: 8px;
+    border: none;
+    outline: none;
+    background: #1e1e2e;
+    color: #cdd6f4;
+    font-family: monospace;
+}
+
+#load-save-input::placeholder {
+    color: #6c7086;
+}
+
+/* Buttons */
+
+button {
+    padding: 8px;
+    border: none;
+    background: #585b70;
+    color: #cdd6f4;
+    font-family: monospace;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+button:hover {
+    background: #6c7086;
+}
+
+button:active {
+    background: #45475a;
 }

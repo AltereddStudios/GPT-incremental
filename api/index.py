@@ -141,7 +141,7 @@ async def websocket(websocket: WebSocket):
                         TypeError,
                         json.JSONDecodeError
                     ):
-                        pass
+                        continue
 
             except (WebSocketDisconnect, OSError, RuntimeError):
                 return
@@ -165,9 +165,16 @@ async def websocket(websocket: WebSocket):
     input_task = asyncio.create_task(receive_input())
     response_task = asyncio.create_task(send_responses())
 
+    tasks = [
+        output_task,
+        input_task,
+        response_task
+    ]
+
     try:
-        await asyncio.wait(
-            [output_task, input_task, response_task],
+        # Wait for browser input/disconnection or game termination.
+        done, pending = await asyncio.wait(
+            [input_task, output_task],
             return_when=asyncio.FIRST_COMPLETED
         )
 
@@ -177,22 +184,23 @@ async def websocket(websocket: WebSocket):
 
         await asyncio.to_thread(process.wait)
 
-        for task in [output_task, input_task, response_task]:
+        for task in tasks:
             if not task.done():
                 task.cancel()
 
         await asyncio.gather(
-            output_task,
-            input_task,
-            response_task,
+            *tasks,
             return_exceptions=True
         )
 
         response_file.close()
-        os.close(command_w)
-        os.close(master)
 
-    if process.poll() is not None:
+        for fd in (command_w, master):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
         try:
             await websocket.close(code=1000)
         except Exception:

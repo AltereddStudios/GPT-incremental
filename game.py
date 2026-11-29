@@ -211,7 +211,11 @@ def load_save_code(save_code):
         app.invalidate()
         return False
 
+
 # communication with backend for saving
+
+# Backend communication for saving
+
 def backend_listener():
     command_fd = int(os.environ["GAME_COMMAND_FD"])
     response_fd = int(os.environ["GAME_RESPONSE_FD"])
@@ -223,16 +227,16 @@ def backend_listener():
                 try:
                     command = json.loads(line)
 
-                    if command["type"] == "generate_save":
-                        save_code = generate_save_code()
-
+                    if command.get("type") == "generate_save":
                         response = {
                             "type": "save_generated",
-                            "code": save_code
+                            "code": generate_save_code()
                         }
 
-                    elif command["type"] == "load_save":
-                        success = load_save_code(command.get("code", ""))
+                    elif command.get("type") == "load_save":
+                        success = load_save_code(
+                            command.get("code", "")
+                        )
 
                         response = {
                             "type": "save_loaded",
@@ -247,11 +251,11 @@ def backend_listener():
                         json.dumps(response) + "\n"
                     )
 
-                except (ValueError, TypeError, KeyError):
+                except Exception:
                     response_pipe.write(
                         json.dumps({
                             "type": "error",
-                            "message": "Invalid command"
+                            "message": "An error occurred while processing the save."
                         }) + "\n"
                     )
 
@@ -274,30 +278,30 @@ def get_display():
         )
 
     return FormattedText([
-        ("", "================================\n"),
-        ("", center_text("GPT-Incremental") + "\n"),
-        ("", center_text(ai_name) +"\n"),
-        ("", "================================\n\n"),
+        ("#ffffff", "================================\n"),
+        ("#cba6f7", center_text("GPT-Incremental") + "\n"),
+        ("#f5c2e7", center_text(ai_name) + "\n"),
+        ("#ffffff", "================================\n\n"),
 
-        ("fg:green", f"Money: ${current_money:.2f}\n"),
-        ("", f"Income: ${current_income:.2f}/second\n\n"),
+        ("#a6e3a1", f"Money: ${current_money:.2f}\n"),
+        ("#94e2d5", f"Income: ${current_income:.2f}/second\n\n"),
 
-        ("", f"Daily users: {current_users}\n"),
-        ("", f"Processing power: {current_power}\n\n"),
+        ("#89dceb", f"Daily users: {current_users}\n"),
+        ("#74c7ec", f"Processing power: {current_power}\n\n"),
 
-        ("", "================================\n"),
-        ("", center_text("UPGRADES")+"\n\n"),
+        ("#ffffff", "================================\n"),
+        ("#cba6f7", center_text("UPGRADES") + "\n\n"),
 
-        ("", f"1. Better datacenters - ${current_power_cost}\n"),
-        ("", "   Increases processing power\n\n"),
+        ("#f9e2af", f"1. Better datacenters - ${current_power_cost}\n"),
+        ("#bac2de", "   Increases processing power\n\n"),
 
-        ("", f"2. Better advertising - ${current_users_cost}\n"),
-        ("", "   Increases daily users\n\n"),
+        ("#f9e2af", f"2. Better advertising - ${current_users_cost}\n"),
+        ("#bac2de", "   Increases daily users\n\n"),
 
-        ("", "================================\n\n"),
+        ("#ffffff", "================================\n\n"),
 
-        ("fg:cyan", "Select an upgrade: "),
-        ("", message),
+        ("#89b4fa", "Select an upgrade: \n\n"),
+        ("#f38ba8", message),
     ])
 
 
@@ -329,7 +333,7 @@ layout = Layout(
 )
 
 style = Style.from_dict({
-    "": "#ffffff",
+    "": "#cdd6f4",
 })
 
 app = Application(
@@ -360,20 +364,30 @@ def startup(wait):
         time.sleep(wait/1.5)
         print("\nYou earn money over time based on the amount of daily users and processing power your AI has")
         time.sleep(wait)
-        print("Use your money to purchase upgrades")
-        time.sleep(wait/1.5)
+        print("Upgrades can be purchased with money by pressing the respective number of the upgrade on your keyboard")
+        time.sleep(wait)
         print("\nTo save and load saves, open the save options menu in the bottom right corner, and copy/paste your save code")
         time.sleep(wait*1.15)
         print("\nThats all! Good luck and have fun!")
         time.sleep(wait*1.5)
 
+
 # Game start
+
 startup(6)
 
-backend_thread = threading.Thread(target=backend_listener, daemon=True)
+backend_thread = threading.Thread(
+    target=backend_listener,
+    daemon=True
+)
+
 backend_thread.start()
 
-money_thread = threading.Thread(target=money_update, daemon=True)
+money_thread = threading.Thread(
+    target=money_update,
+    daemon=True
+)
+
 money_thread.start()
 
 try:
