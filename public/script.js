@@ -19,7 +19,6 @@ if (isMobile) {
 
 else {
     // Terminal setup
-
     const terminal = new Terminal({
         cursorBlink: true,
         cursorStyle: "block",
@@ -48,7 +47,6 @@ else {
     terminal.focus();
 
     // Save panel elements
-
     const savePanel = document.getElementById("save-panel");
     const saveHeader = document.getElementById("save-panel-header");
 
@@ -64,19 +62,15 @@ else {
     let currentSaveCode = "";
 
     // Save status
-
     function setSaveStatus(message, success = true) {
         saveStatus.textContent = message;
         saveStatus.style.color = success ? "#a6e3a1" : "#f38ba8";
     }
 
     // Save panel collapse
-
     saveHeader.addEventListener("click", () => {
         savePanel.classList.toggle("collapsed");
     });
-
-    // WebSocket
 
     let socket;
     let reconnectAttempts = 0;
@@ -95,7 +89,6 @@ else {
     }
 
     // Generate save
-
     generateSaveButton.addEventListener("click", () => {
         setSaveStatus("Generating save...");
 
@@ -105,7 +98,6 @@ else {
     });
 
     // Copy save
-
     copySaveButton.addEventListener("click", async () => {
         if (!currentSaveCode) {
             setSaveStatus("Generate a save code first.", false);
@@ -129,7 +121,6 @@ else {
     });
 
     // Load save
-
     loadSaveButton.addEventListener("click", () => {
         const code = loadSaveInput.value.trim();
 
@@ -147,7 +138,6 @@ else {
     });
 
     // WebSocket connection
-
     function connect() {
         if (manuallyClosed) return;
 
@@ -174,16 +164,14 @@ else {
         };
 
         socket.onmessage = (event) => {
-
+            
             // Terminal output
-
             if (event.data instanceof ArrayBuffer) {
                 terminal.write(new Uint8Array(event.data));
                 return;
             }
 
             // Save responses
-
             try {
                 const data = JSON.parse(event.data);
 
@@ -249,7 +237,6 @@ else {
     }
 
     // Terminal resize
-
     function resizeTerminal() {
         fitAddon.fit();
 
@@ -263,30 +250,23 @@ else {
     }
 
     // Terminal input
-
     terminal.onData((data) => {
         if (socket && socket.readyState === WebSocket.OPEN) {
             socket.send(new TextEncoder().encode(data));
         }
     });
 
-    // Focus handling
-
+    // Focus handling+ browser resizing
     document.addEventListener("click", (event) => {
         if (!savePanel.contains(event.target)) {
             terminal.focus();
         }
     });
 
-    // Browser resizing
-
     window.addEventListener("resize", resizeTerminal);
 
-    // Initial connection
-
+    // Initial connection + cleanup
     connect();
-
-    // Cleanup
 
     window.addEventListener("beforeunload", () => {
         manuallyClosed = true;

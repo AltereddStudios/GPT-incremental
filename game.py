@@ -1,4 +1,4 @@
-
+# Imports + Variables
 import base64
 import json
 import math
@@ -15,8 +15,6 @@ from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.formatted_text import FormattedText
 from prompt_toolkit.styles import Style
 
-
-# Variables
 money = 100.0
 daily_users = 1
 processing_power = 1
@@ -111,7 +109,7 @@ def purchase_upgrade(upgrade_type):
     app.invalidate()
 
 
-# Save functions
+# save functions
 def get_save_data():
     with money_lock:
         return {
@@ -213,9 +211,6 @@ def load_save_code(save_code):
 
 
 # communication with backend for saving
-
-# Backend communication for saving
-
 def backend_listener():
     command_fd = int(os.environ["GAME_COMMAND_FD"])
     response_fd = int(os.environ["GAME_RESPONSE_FD"])
@@ -373,7 +368,6 @@ def startup(wait):
 
 
 # Game start
-
 startup(6)
 
 backend_thread = threading.Thread(

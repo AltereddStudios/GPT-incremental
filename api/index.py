@@ -172,7 +172,7 @@ async def websocket(websocket: WebSocket):
     ]
 
     try:
-        # Wait for browser input/disconnection or game termination.
+        # Wait for browser input/disconnection or game termination
         done, pending = await asyncio.wait(
             [input_task, output_task],
             return_when=asyncio.FIRST_COMPLETED

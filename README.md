@@ -1,14 +1,40 @@
 ### Preface
-GPT-incremental is my first project, built to combine several areas of python programming in order to produce an enjoyable experience.
+GPT-incremental is my first project, built to combine several areas of python programming in order to produce an enjoyable experience. Originally, the game was designed to be a simple progam ran in CLI.
 
-# GPT-incremental
-A simple command-line incremental game based on building and upgrading your own AI agents.
+## About GPT-incremental
+A terminal-style incremental game where you build and upgrade your own AI. Themed in catppuccin mocha.
 
-# Running/Installing the game
-TBA ONCE GAME COMPLETE
+## Features
+- Incremental gameplay: Earn money over time, and invest it back into your AI
+- Upgrade system: Several upgrades that improve your AI's daily users, processing power and more
+- Web terminal gameplay: The game is run through a browser-based terminal interface
+- Save codes: Generate save codes to save your progress
+- Tutorial: Simple text-based tutorial to guide you through the basics of the game
 
-# How to play
+## Playing the game
+Game link: [GPT-Incremental](https://gpt-incremental.onrender.com/)
+
+OR run locally:
+1. Clone the repository: 
+git clone https://github.com/AltereddStudios/GPT-incremental.git
+cd GPT-incremental
+
+2. Install dependencies: 
+pip install fastapi uvicorn prompt_toolkit
+
+3. Start the development server: 
+uvicorn api.index:app --reload
+
+4. Open the game: 
+Navigate to:
+http://localhost:8000
+
+## Screenshots
 (placeholder)
 
-# Saving your progress
-(placeholder)
+## Save system
+The game's save system revolves around save codes.
+
+The game serialises its curent state into a JSON file, compresses the data using zlib and encodes it using url-safe Base64
+
+Players can generate and copy a save code to load later. The player must ensure to generate and copy a save code before exiting as the save code only captures progress at a certain point in time.
