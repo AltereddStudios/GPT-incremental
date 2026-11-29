@@ -2,7 +2,7 @@
 GPT-incremental is my first project, built to combine several areas of python programming in order to produce an enjoyable experience. Originally, the game was designed to be a simple progam ran in CLI.
 
 ## Screenshots
-![Gameplay screenshot](images/game-screenshot.png)
+<img width="629" height="981" alt="_game-screenshot" src="https://github.com/user-attachments/assets/9aa3b762-9547-4b6c-9154-25a4f74c274d" />
 
 ## About GPT-incremental
 A terminal-style incremental game where you build and upgrade your own AI. Themed in catppuccin mocha.
