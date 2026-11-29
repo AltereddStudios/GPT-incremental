@@ -32,6 +32,9 @@ async def websocket(websocket: WebSocket):
 
     master, slave = pty.openpty()
 
+    command_r, command_w = os.pipe()
+    response_r, response_w = os.pipe()
+
     fcntl.ioctl(
         slave,
         termios.TIOCSWINSZ,
@@ -40,6 +43,8 @@ async def websocket(websocket: WebSocket):
 
     env = os.environ.copy()
     env["TERM"] = "xterm-256color"
+    env["GAME_COMMAND_FD"] = str(command_r)
+    env["GAME_RESPONSE_FD"] = str(response_w)
 
     process = subprocess.Popen(
         [sys.executable, GAME_PATH],
@@ -47,10 +52,15 @@ async def websocket(websocket: WebSocket):
         stdout=slave,
         stderr=slave,
         cwd=ROOT,
-        env=env
+        env=env,
+        pass_fds=(command_r, response_w)
     )
 
     os.close(slave)
+    os.close(command_r)
+    os.close(response_w)
+
+    response_file = os.fdopen(response_r, "r")
 
     async def send_output():
         while True:
@@ -102,20 +112,27 @@ async def websocket(websocket: WebSocket):
                         data = json.loads(message["text"])
 
                         if data.get("type") == "resize":
-                            cols = max(
-                                1,
-                                min(int(data["cols"]), 500)
-                            )
-
-                            rows = max(
-                                1,
-                                min(int(data["rows"]), 500)
-                            )
+                            cols = max(1, min(int(data["cols"]), 500))
+                            rows = max(1, min(int(data["rows"]), 500))
 
                             fcntl.ioctl(
                                 master,
                                 termios.TIOCSWINSZ,
                                 struct.pack("HHHH", rows, cols, 0, 0)
+                            )
+
+                        elif data.get("type") in (
+                            "generate_save",
+                            "load_save"
+                        ):
+                            command = (
+                                json.dumps(data) + "\n"
+                            ).encode("utf-8")
+
+                            await asyncio.to_thread(
+                                os.write,
+                                command_w,
+                                command
                             )
 
                     except (
@@ -129,12 +146,28 @@ async def websocket(websocket: WebSocket):
             except (WebSocketDisconnect, OSError, RuntimeError):
                 return
 
+    async def send_responses():
+        while True:
+            try:
+                line = await asyncio.to_thread(
+                    response_file.readline
+                )
+
+                if not line:
+                    return
+
+                await websocket.send_text(line.strip())
+
+            except (OSError, WebSocketDisconnect, RuntimeError):
+                return
+
     output_task = asyncio.create_task(send_output())
     input_task = asyncio.create_task(receive_input())
+    response_task = asyncio.create_task(send_responses())
 
     try:
         await asyncio.wait(
-            [output_task, input_task],
+            [output_task, input_task, response_task],
             return_when=asyncio.FIRST_COMPLETED
         )
 
@@ -144,16 +177,19 @@ async def websocket(websocket: WebSocket):
 
         await asyncio.to_thread(process.wait)
 
-        for task in [output_task, input_task]:
+        for task in [output_task, input_task, response_task]:
             if not task.done():
                 task.cancel()
 
         await asyncio.gather(
             output_task,
             input_task,
+            response_task,
             return_exceptions=True
         )
 
+        response_file.close()
+        os.close(command_w)
         os.close(master)
 
     if process.poll() is not None:
@@ -163,7 +199,6 @@ async def websocket(websocket: WebSocket):
             pass
 
 
-# Serve the website after registering the WebSocket route.
 app.mount(
     "/",
     StaticFiles(directory=PUBLIC_DIR, html=True),

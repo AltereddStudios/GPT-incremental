@@ -2,6 +2,7 @@
 import base64
 import json
 import math
+import os, subprocess
 import time
 import threading
 import zlib
@@ -210,6 +211,49 @@ def load_save_code(save_code):
         app.invalidate()
         return False
 
+# communication with backend for saving
+def backend_listener():
+    command_fd = int(os.environ["GAME_COMMAND_FD"])
+    response_fd = int(os.environ["GAME_RESPONSE_FD"])
+
+    with os.fdopen(command_fd, "r") as command_pipe:
+        with os.fdopen(response_fd, "w", buffering=1) as response_pipe:
+
+            for line in command_pipe:
+                try:
+                    command = json.loads(line)
+
+                    if command["type"] == "generate_save":
+                        save_code = generate_save_code()
+
+                        response = {
+                            "type": "save_generated",
+                            "code": save_code
+                        }
+
+                    elif command["type"] == "load_save":
+                        success = load_save_code(command.get("code", ""))
+
+                        response = {
+                            "type": "save_loaded",
+                            "success": success,
+                            "message": message
+                        }
+
+                    else:
+                        continue
+
+                    response_pipe.write(
+                        json.dumps(response) + "\n"
+                    )
+
+                except (ValueError, TypeError, KeyError):
+                    response_pipe.write(
+                        json.dumps({
+                            "type": "error",
+                            "message": "Invalid command"
+                        }) + "\n"
+                    )
 
 # Interface
 def center_text(text, width=32):
@@ -242,7 +286,7 @@ def get_display():
         ("", f"Processing power: {current_power}\n\n"),
 
         ("", "================================\n"),
-        ("", "            UPGRADES\n\n"),
+        ("", center_text("UPGRADES")+"\n\n"),
 
         ("", f"1. Better datacenters - ${current_power_cost}\n"),
         ("", "   Increases processing power\n\n"),
@@ -309,20 +353,25 @@ def startup(wait):
     tutorial_choice = session.prompt("Would you like to see the tutorial (default is y) [y/n]: ").strip().lower()
 
     if tutorial_choice != "n":
+        subprocess.run('cls' if os.name == 'nt' else 'clear', shell=True)
         print("\nWelcome to GPT-Incremental!")
         time.sleep(wait/2)
         print("Your goal is to build the best AI")
-        time.sleep(wait)
-        print("\nYou earn money over time based on the amount of daily users and your processing power your AI has")
+        time.sleep(wait/1.5)
+        print("\nYou earn money over time based on the amount of daily users and processing power your AI has")
         time.sleep(wait)
         print("Use your money to purchase upgrades")
-        time.sleep(wait/2)
-        input("Thats all! Good luck and make sure to have fun!")
+        time.sleep(wait/1.5)
+        print("\nTo save and load saves, open the save options menu in the bottom right corner, and copy/paste your save code")
+        time.sleep(wait*1.15)
+        print("\nThats all! Good luck and have fun!")
         time.sleep(wait*1.5)
 
-
 # Game start
-startup(2)
+startup(6)
+
+backend_thread = threading.Thread(target=backend_listener, daemon=True)
+backend_thread.start()
 
 money_thread = threading.Thread(target=money_update, daemon=True)
 money_thread.start()
