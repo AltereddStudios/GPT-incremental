@@ -212,6 +212,10 @@ def load_save_code(save_code):
 
 
 # Interface
+def center_text(text, width=32):
+    whitespace = max(0, (width-len(text))//2)
+    return " " * whitespace + text
+
 def get_display():
 
     with money_lock:
@@ -227,8 +231,8 @@ def get_display():
 
     return FormattedText([
         ("", "================================\n"),
-        ("", "         GPT-INCREMENTAL\n"),
-        ("", f"         {ai_name}\n"),
+        ("", center_text("GPT-Incremental") + "\n"),
+        ("", center_text(ai_name) +"\n"),
         ("", "================================\n\n"),
 
         ("fg:green", f"Money: ${current_money:.2f}\n"),
@@ -318,7 +322,7 @@ def startup(wait):
 
 
 # Game start
-startup()
+startup(2)
 
 money_thread = threading.Thread(target=money_update, daemon=True)
 money_thread.start()
