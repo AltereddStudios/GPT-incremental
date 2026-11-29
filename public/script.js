@@ -1,4 +1,3 @@
-
 const isMobile =
     navigator.userAgentData?.mobile ??
     (
@@ -15,7 +14,7 @@ const mobileMessage = document.getElementById("mobile-message");
 if (isMobile) {
     terminalContainer.style.display = "none";
     mobileMessage.style.display = "flex";
-} 
+}
 
 else {
     const terminal = new Terminal({
@@ -31,7 +30,6 @@ else {
             cursor: "#f5e0dc",
             cursorAccent: "#1e1e2e",
             selectionBackground: "#585b70",
-
             black: "#45475a",
         }
     });
@@ -39,13 +37,11 @@ else {
     const fitAddon = new FitAddon.FitAddon();
 
     terminal.loadAddon(fitAddon);
-
     terminal.open(document.getElementById("terminal"));
 
     terminal.element.style.backgroundColor = "#1e1e2e";
 
     fitAddon.fit();
-
     terminal.focus();
 
     const savePanel = document.getElementById("save-panel");
@@ -53,16 +49,79 @@ else {
 
     saveHeader.addEventListener("click", () => {
         savePanel.classList.toggle("collapsed");
-    })
+    });
 
-    // WebSocket connection
-
+    // websocket connection
     let socket;
     let reconnectAttempts = 0;
     const maxReconnectAttempts = 5;
     let reconnectTimer = null;
     let manuallyClosed = false;
 
+    // save elements
+    const saveCodeDisplay = document.getElementById("save-code");
+    const generateSaveButton = document.getElementById("generate-save");
+    const copySaveButton = document.getElementById("copy-save");
+
+    const loadSaveInput = document.getElementById("load-save-input");
+    const loadSaveButton = document.getElementById("load-save");
+
+    let currentSaveCode = "";
+
+    function sendCommand(data) {
+        if (!socket || socket.readyState !== WebSocket.OPEN) {
+            terminal.write("\r\nNot connected to server.\r\n");
+            return false;
+        }
+
+        socket.send(JSON.stringify(data));
+        return true;
+    }
+
+    // generate save
+    generateSaveButton.addEventListener("click", () => {
+        sendCommand({
+            type: "generate_save"
+        });
+    });
+
+    // copy save
+    copySaveButton.addEventListener("click", async () => {
+        if (!currentSaveCode) {
+            terminal.write("\r\nGenerate a save code first.\r\n");
+            return;
+        }
+
+        try {
+            await navigator.clipboard.writeText(currentSaveCode);
+
+            copySaveButton.textContent = "Copied!";
+
+            setTimeout(() => {
+                copySaveButton.textContent = "Copy save code";
+            }, 1500);
+
+        } catch (error) {
+            terminal.write("\r\nUnable to access clipboard.\r\n");
+        }
+    });
+
+    // load save
+    loadSaveButton.addEventListener("click", () => {
+        const code = loadSaveInput.value.trim();
+
+        if (!code) {
+            terminal.write("\r\nEnter a save code first.\r\n");
+            return;
+        }
+
+        sendCommand({
+            type: "load_save",
+            code: code
+        });
+    });
+
+    // websocket connection
     function connect() {
         if (manuallyClosed) return;
 
@@ -87,7 +146,38 @@ else {
         };
 
         socket.onmessage = (event) => {
-            terminal.write(new Uint8Array(event.data));
+            if (event.data instanceof ArrayBuffer) {
+                terminal.write(new Uint8Array(event.data));
+                return;
+            }
+
+            try {
+                const data = JSON.parse(event.data);
+
+                if (data.type === "save_generated") {
+                    currentSaveCode = data.code;
+                    saveCodeDisplay.textContent = currentSaveCode;
+                }
+
+                else if (data.type === "save_loaded") {
+                    terminal.write(
+                        `\r\n${data.message}\r\n`
+                    );
+
+                    if (data.success) {
+                        loadSaveInput.value = "";
+                    }
+                }
+
+                else if (data.type === "error") {
+                    terminal.write(
+                        `\r\n${data.message}\r\n`
+                    );
+                }
+
+            } catch (error) {
+                console.error("Invalid server response:", error);
+            }
         };
 
         socket.onerror = () => {
@@ -115,7 +205,9 @@ else {
                 );
 
                 reconnectTimer = setTimeout(connect, delay);
-            } else {
+            }
+
+            else {
                 terminal.write(
                     "\r\nUnable to reconnect. Please refresh the page.\r\n"
                 );
@@ -124,7 +216,6 @@ else {
     }
 
     // terminal resize
-
     function resizeTerminal() {
         fitAddon.fit();
 
@@ -138,7 +229,6 @@ else {
     }
 
     // input
-
     terminal.onData((data) => {
         if (socket && socket.readyState === WebSocket.OPEN) {
             socket.send(new TextEncoder().encode(data));
@@ -146,23 +236,19 @@ else {
     });
 
     // focusing
-
     document.addEventListener("click", (event) => {
-        if (!savePanel.containts(event.target)){
+        if (!savePanel.contains(event.target)) {
             terminal.focus();
         }
     });
 
-    // Browser resizing
-
+    // browser resizing
     window.addEventListener("resize", resizeTerminal);
 
-    // Initial connection
-
+    // initial connection
     connect();
 
-    // Cleanup
-
+    // cleanup
     window.addEventListener("beforeunload", () => {
         manuallyClosed = true;
 
