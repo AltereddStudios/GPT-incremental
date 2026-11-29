@@ -1,12 +1,8 @@
-
 const isMobile =
     navigator.userAgentData?.mobile ??
     (
         /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(navigator.userAgent) ||
-        (
-            navigator.maxTouchPoints > 1 &&
-            /Macintosh/.test(navigator.userAgent)
-        )
+        (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent))
     );
 
 const terminalContainer = document.getElementById("terminal-container");
@@ -15,9 +11,11 @@ const mobileMessage = document.getElementById("mobile-message");
 if (isMobile) {
     terminalContainer.style.display = "none";
     mobileMessage.style.display = "flex";
+} else {
+    startGame();
 }
 
-else {
+function startGame() {
     // Terminal setup
     const terminal = new Terminal({
         cursorBlink: true,
@@ -40,8 +38,6 @@ else {
 
     terminal.loadAddon(fitAddon);
     terminal.open(document.getElementById("terminal"));
-
-    terminal.element.style.backgroundColor = "#1e1e2e";
 
     fitAddon.fit();
     terminal.focus();
@@ -72,29 +68,30 @@ else {
         savePanel.classList.toggle("collapsed");
     });
 
+    // WebSocket state
     let socket;
     let reconnectAttempts = 0;
-    const maxReconnectAttempts = 5;
     let reconnectTimer = null;
     let manuallyClosed = false;
+    const maxReconnectAttempts = 5;
+
+    function isConnected() {
+        return socket && socket.readyState === WebSocket.OPEN;
+    }
 
     function sendCommand(data) {
-        if (!socket || socket.readyState !== WebSocket.OPEN) {
+        if (!isConnected()) {
             setSaveStatus("Not connected to server.", false);
-            return false;
+            return;
         }
 
         socket.send(JSON.stringify(data));
-        return true;
     }
 
     // Generate save
     generateSaveButton.addEventListener("click", () => {
         setSaveStatus("Generating save...");
-
-        sendCommand({
-            type: "generate_save"
-        });
+        sendCommand({ type: "generate_save" });
     });
 
     // Copy save
@@ -108,13 +105,11 @@ else {
             await navigator.clipboard.writeText(currentSaveCode);
 
             setSaveStatus("Save code copied!");
-
             copySaveButton.textContent = "Copied!";
 
             setTimeout(() => {
                 copySaveButton.textContent = "Copy save code";
             }, 1500);
-
         } catch (error) {
             setSaveStatus("Unable to access clipboard.", false);
         }
@@ -130,12 +125,30 @@ else {
         }
 
         setSaveStatus("Loading save...");
-
-        sendCommand({
-            type: "load_save",
-            code: code
-        });
+        sendCommand({ type: "load_save", code });
     });
+
+    function handleServerMessage(text) {
+        try {
+            const data = JSON.parse(text);
+
+            if (data.type === "save_generated") {
+                currentSaveCode = data.code;
+                saveCodeDisplay.textContent = currentSaveCode;
+                setSaveStatus("Save generated successfully!");
+            } else if (data.type === "save_loaded") {
+                setSaveStatus(data.message, data.success);
+
+                if (data.success) {
+                    loadSaveInput.value = "";
+                }
+            } else if (data.type === "error") {
+                setSaveStatus(data.message, false);
+            }
+        } catch (error) {
+            console.error("Invalid server response:", error);
+        }
+    }
 
     // WebSocket connection
     function connect() {
@@ -143,20 +156,15 @@ else {
 
         setSaveStatus("Connecting to server...");
 
-        const protocol =
-            window.location.protocol === "https:" ? "wss:" : "ws:";
+        const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
 
-        socket = new WebSocket(
-            `${protocol}//${window.location.host}/ws`
-        );
-
+        socket = new WebSocket(`${protocol}//${window.location.host}/ws`);
         socket.binaryType = "arraybuffer";
 
         socket.onopen = () => {
             reconnectAttempts = 0;
 
             terminal.write("\r\nConnected.\r\n");
-
             setSaveStatus("Connected.");
 
             resizeTerminal();
@@ -164,41 +172,10 @@ else {
         };
 
         socket.onmessage = (event) => {
-            
-            // Terminal output
             if (event.data instanceof ArrayBuffer) {
                 terminal.write(new Uint8Array(event.data));
-                return;
-            }
-
-            // Save responses
-            try {
-                const data = JSON.parse(event.data);
-
-                if (data.type === "save_generated") {
-                    currentSaveCode = data.code;
-                    saveCodeDisplay.textContent = currentSaveCode;
-
-                    setSaveStatus("Save generated successfully!");
-                }
-
-                else if (data.type === "save_loaded") {
-                    setSaveStatus(
-                        data.message,
-                        data.success
-                    );
-
-                    if (data.success) {
-                        loadSaveInput.value = "";
-                    }
-                }
-
-                else if (data.type === "error") {
-                    setSaveStatus(data.message, false);
-                }
-
-            } catch (error) {
-                console.error("Invalid server response:", error);
+            } else {
+                handleServerMessage(event.data);
             }
         };
 
@@ -214,25 +191,21 @@ else {
                 return;
             }
 
-            if (reconnectAttempts < maxReconnectAttempts) {
-                reconnectAttempts++;
-
-                const delay = Math.min(
-                    1000 * Math.pow(2, reconnectAttempts - 1),
-                    10000
-                );
-
-                setSaveStatus(
-                    `Connection lost. Reconnecting (${reconnectAttempts}/${maxReconnectAttempts})...`,
-                    false
-                );
-
-                reconnectTimer = setTimeout(connect, delay);
-            }
-
-            else {
+            if (reconnectAttempts >= maxReconnectAttempts) {
                 setSaveStatus("Unable to reconnect. Please refresh.", false);
+                return;
             }
+
+            reconnectAttempts++;
+
+            const delay = Math.min(1000 * 2 ** (reconnectAttempts - 1), 10000);
+
+            setSaveStatus(
+                `Connection lost. Reconnecting (${reconnectAttempts}/${maxReconnectAttempts})...`,
+                false
+            );
+
+            reconnectTimer = setTimeout(connect, delay);
         };
     }
 
@@ -240,7 +213,7 @@ else {
     function resizeTerminal() {
         fitAddon.fit();
 
-        if (socket && socket.readyState === WebSocket.OPEN) {
+        if (isConnected()) {
             socket.send(JSON.stringify({
                 type: "resize",
                 cols: terminal.cols,
@@ -251,12 +224,12 @@ else {
 
     // Terminal input
     terminal.onData((data) => {
-        if (socket && socket.readyState === WebSocket.OPEN) {
+        if (isConnected()) {
             socket.send(new TextEncoder().encode(data));
         }
     });
 
-    // Focus handling+ browser resizing
+    // Focus + browser resizing
     document.addEventListener("click", (event) => {
         if (!savePanel.contains(event.target)) {
             terminal.focus();

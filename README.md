@@ -12,22 +12,26 @@ A terminal-style incremental game where you build and upgrade your own AI. Theme
 - Tutorial: Simple text-based tutorial to guide you through the basics of the game
 
 ## Playing the game
-Game link: [GPT-Incremental](https://gpt-incremental.onrender.com/)
+Game link (easiest method to play): [GPT-Incremental](https://gpt-incremental.onrender.com/)
 
-OR run locally:
+OR run locally (if game link isnt working):
 1. Clone the repository: 
+```sh
 git clone https://github.com/AltereddStudios/GPT-incremental.git
 cd GPT-incremental
+```
 
 2. Install dependencies: 
+```sh
 pip install fastapi uvicorn prompt_toolkit
+```
 
 3. Start the development server: 
+```sh
 uvicorn api.index:app --reload
+```
 
-4. Open the game: 
-Navigate to:
-http://localhost:8000
+4. Open the game by navigating to: http://localhost:8000
 
 ## Screenshots
 (placeholder)

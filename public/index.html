@@ -1,23 +1,18 @@
-
 <!DOCTYPE html>
 <html lang="en">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
     <title>GPT-Incremental</title>
 
-    <link
-        rel="stylesheet"
-        href="https://cdn.jsdelivr.net/npm/@xterm/xterm/css/xterm.css"
-    >
-
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm/css/xterm.css">
     <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
 
+    <!-- shown instead of the game on small screens -->
     <div id="mobile-message">
         <h1>GPT-Incremental</h1>
         <p>Please use the desktop version to play!</p>
@@ -27,6 +22,7 @@
         <div id="terminal"></div>
     </main>
 
+    <!-- save panel, starts collapsed -->
     <div id="save-panel" class="collapsed">
 
         <div id="save-panel-header">
@@ -36,28 +32,19 @@
 
         <div id="save-panel-content">
 
-            <div id="save-status">Ready.</div>
+            <div id="save-status" aria-live="polite">Ready.</div>
 
             <div class="save-section">
+                <!-- a label can't point at a div, so this is a span linked with aria-labelledby -->
+                <span id="save-code-label">Your save code</span>
 
-                <label for="save-code">Your save code</label>
+                <div id="save-code" aria-labelledby="save-code-label">No save generated</div>
 
-                <div id="save-code">
-                    No save generated
-                </div>
-
-                <button id="generate-save" type="button">
-                    Generate save
-                </button>
-
-                <button id="copy-save" type="button">
-                    Copy save code
-                </button>
-
+                <button id="generate-save" type="button">Generate save</button>
+                <button id="copy-save" type="button">Copy save code</button>
             </div>
 
             <div class="save-section">
-
                 <label for="load-save-input">Load a save</label>
 
                 <input
@@ -68,19 +55,14 @@
                     spellcheck="false"
                 >
 
-                <button id="load-save" type="button">
-                    Load save
-                </button>
-
+                <button id="load-save" type="button">Load save</button>
             </div>
 
         </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm/lib/xterm.js"></script>
-
     <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit/lib/addon-fit.js"></script>
-
     <script src="script.js"></script>
 
 </body>

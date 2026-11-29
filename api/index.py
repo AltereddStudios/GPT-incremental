@@ -1,4 +1,3 @@
-
 import os
 import sys
 import pty
@@ -20,6 +19,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PUBLIC_DIR = os.path.join(ROOT, "public")
 GAME_PATH = os.path.join(ROOT, "game.py")
 
+# save codes are tiny, so anything bigger than this isn't a real save
+MAX_SAVE_CODE = 4096
+
+
+def set_terminal_size(fd, rows, cols):
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+
 
 @app.get("/health")
 def health():
@@ -30,16 +36,13 @@ def health():
 async def websocket(websocket: WebSocket):
     await websocket.accept()
 
+    # the game thinks it's talking to a real terminal (master is our end)
     master, slave = pty.openpty()
+    set_terminal_size(slave, 24, 80)
 
+    # two extra pipes for save/load, kept separate from the terminal output
     command_r, command_w = os.pipe()
     response_r, response_w = os.pipe()
-
-    fcntl.ioctl(
-        slave,
-        termios.TIOCSWINSZ,
-        struct.pack("HHHH", 24, 80, 0, 0)
-    )
 
     env = os.environ.copy()
     env["TERM"] = "xterm-256color"
@@ -53,9 +56,10 @@ async def websocket(websocket: WebSocket):
         stderr=slave,
         cwd=ROOT,
         env=env,
-        pass_fds=(command_r, response_w)
+        pass_fds=(command_r, response_w),
     )
 
+    # the game has its own copies now, close ours
     os.close(slave)
     os.close(command_r)
     os.close(response_w)
@@ -63,14 +67,11 @@ async def websocket(websocket: WebSocket):
     response_file = os.fdopen(response_r, "r")
 
     async def send_output():
+        # game -> browser (what's drawn on the terminal)
         while True:
             try:
                 ready, _, _ = await asyncio.to_thread(
-                    select.select,
-                    [master],
-                    [],
-                    [],
-                    0.2
+                    select.select, [master], [], [], 0.2
                 )
 
                 if not ready:
@@ -78,11 +79,7 @@ async def websocket(websocket: WebSocket):
                         return
                     continue
 
-                output = await asyncio.to_thread(
-                    os.read,
-                    master,
-                    4096
-                )
+                output = await asyncio.to_thread(os.read, master, 4096)
 
                 if not output:
                     return
@@ -92,7 +89,32 @@ async def websocket(websocket: WebSocket):
             except (OSError, WebSocketDisconnect, RuntimeError):
                 return
 
+    async def handle_text(text):
+        # json messages from the browser: resize, or save/load requests
+        try:
+            data = json.loads(text)
+            kind = data.get("type")
+
+            if kind == "resize":
+                cols = max(1, min(int(data["cols"]), 500))
+                rows = max(1, min(int(data["rows"]), 500))
+                set_terminal_size(master, rows, cols)
+
+            elif kind in ("generate_save", "load_save"):
+                code = str(data.get("code", ""))
+
+                if len(code) > MAX_SAVE_CODE:
+                    return
+
+                # only pass on the fields the game knows about
+                command = json.dumps({"type": kind, "code": code}) + "\n"
+                await asyncio.to_thread(os.write, command_w, command.encode("utf-8"))
+
+        except (ValueError, KeyError, TypeError, AttributeError):
+            pass  # bad message, just ignore it
+
     async def receive_input():
+        # browser -> game (keypresses and json messages)
         while process.poll() is None:
             try:
                 message = await websocket.receive()
@@ -101,57 +123,19 @@ async def websocket(websocket: WebSocket):
                     return
 
                 if message.get("bytes") is not None:
-                    await asyncio.to_thread(
-                        os.write,
-                        master,
-                        message["bytes"]
-                    )
+                    await asyncio.to_thread(os.write, master, message["bytes"])
 
                 elif message.get("text") is not None:
-                    try:
-                        data = json.loads(message["text"])
-
-                        if data.get("type") == "resize":
-                            cols = max(1, min(int(data["cols"]), 500))
-                            rows = max(1, min(int(data["rows"]), 500))
-
-                            fcntl.ioctl(
-                                master,
-                                termios.TIOCSWINSZ,
-                                struct.pack("HHHH", rows, cols, 0, 0)
-                            )
-
-                        elif data.get("type") in (
-                            "generate_save",
-                            "load_save"
-                        ):
-                            command = (
-                                json.dumps(data) + "\n"
-                            ).encode("utf-8")
-
-                            await asyncio.to_thread(
-                                os.write,
-                                command_w,
-                                command
-                            )
-
-                    except (
-                        ValueError,
-                        KeyError,
-                        TypeError,
-                        json.JSONDecodeError
-                    ):
-                        continue
+                    await handle_text(message["text"])
 
             except (WebSocketDisconnect, OSError, RuntimeError):
                 return
 
     async def send_responses():
+        # game -> browser, replies to save/load commands
         while True:
             try:
-                line = await asyncio.to_thread(
-                    response_file.readline
-                )
+                line = await asyncio.to_thread(response_file.readline)
 
                 if not line:
                     return
@@ -165,33 +149,30 @@ async def websocket(websocket: WebSocket):
     input_task = asyncio.create_task(receive_input())
     response_task = asyncio.create_task(send_responses())
 
-    tasks = [
-        output_task,
-        input_task,
-        response_task
-    ]
-
     try:
-        # Wait for browser input/disconnection or game termination
-        done, pending = await asyncio.wait(
+        # stop when the browser disconnects or the game exits
+        await asyncio.wait(
             [input_task, output_task],
-            return_when=asyncio.FIRST_COMPLETED
+            return_when=asyncio.FIRST_COMPLETED,
         )
 
     finally:
+        # ask the game to quit nicely, kill it if it won't
         if process.poll() is None:
             process.terminate()
 
-        await asyncio.to_thread(process.wait)
+        try:
+            await asyncio.to_thread(process.wait, 3)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            await asyncio.to_thread(process.wait)
+
+        tasks = [output_task, input_task, response_task]
 
         for task in tasks:
-            if not task.done():
-                task.cancel()
+            task.cancel()
 
-        await asyncio.gather(
-            *tasks,
-            return_exceptions=True
-        )
+        await asyncio.gather(*tasks, return_exceptions=True)
 
         response_file.close()
 
@@ -210,5 +191,5 @@ async def websocket(websocket: WebSocket):
 app.mount(
     "/",
     StaticFiles(directory=PUBLIC_DIR, html=True),
-    name="public"
+    name="public",
 )
