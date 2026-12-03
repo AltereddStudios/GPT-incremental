@@ -42,3 +42,6 @@ The game's save system revolves around save codes.
 The game serialises its curent state into a JSON file, compresses the data using zlib and encodes it using url-safe Base64
 
 Players can generate and copy a save code to load later. The player must ensure to generate and copy a save code before exiting as the save code only captures progress at a certain point in time.
+
+## AI declaration
+AI was used in this project to help develop the save-system and connect it to the backend
